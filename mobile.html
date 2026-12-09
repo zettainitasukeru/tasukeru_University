@@ -7,8 +7,8 @@
 </head>
 <body style="font-family: sans-serif; margin: 0; background-color: #f3f4f6; color: #111827;">
 
-    <!-- 上部固定ヘッダー（ハンバーガーメニューボタン付き） -->
-    <header style="position: sticky; top: 0; z-index: 100; display: flex; align-items: center; gap: 12px; padding: 12px 14px; background-color: #1d4ed8; color: #ffffff; box-shadow: 0 2px 6px rgba(0,0,0,0.15);">
+    <!-- 上部固定ヘッダー（ハンバーガーメニュー＆同期ステータス付き） -->
+    <header style="position: sticky; top: 0; z-index: 100; display: flex; align-items: center; gap: 10px; padding: 12px 14px; background-color: #1d4ed8; color: #ffffff; box-shadow: 0 2px 6px rgba(0,0,0,0.15);">
         <button
             type="button"
             id="hamburger-btn"
@@ -23,6 +23,14 @@
             <div id="header-view-title" style="font-size: 18px; font-weight: bold; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">ホーム</div>
             <div id="header-today-label" style="font-size: 12px; opacity: 0.9;"></div>
         </div>
+        <button
+            type="button"
+            id="header-sync-btn"
+            onclick="handleHeaderSyncClick()"
+            style="padding: 6px 10px; border: 1px solid rgba(255,255,255,0.5); border-radius: 999px; background-color: rgba(255,255,255,0.16); color: #ffffff; font-size: 12px; font-weight: bold; cursor: pointer; flex-shrink: 0;"
+        >
+            未連携
+        </button>
     </header>
 
     <!-- ハンバーガーメニューの背景オーバーレイ -->
@@ -64,7 +72,7 @@
                 通知記録
             </button>
             <button type="button" id="nav-settings" onclick="switchView('settings')" style="width: 100%; text-align: left; padding: 14px 12px; margin-bottom: 6px; border: none; border-radius: 8px; font-size: 16px; font-weight: bold; cursor: pointer;">
-                設定・データ移行
+                設定・自動同期
             </button>
 
             <hr style="margin: 14px 0; border: none; border-top: 1px solid #e5e7eb;">
@@ -80,7 +88,7 @@
 
         <!-- ==================== 1. ホーム画面 ==================== -->
         <section id="view-home">
-            <!-- デスクトップ／ブラウザ通知ステータス -->
+            <!-- ブラウザ通知ステータス -->
             <div style="margin-bottom: 12px; padding: 10px 12px; border: 1px solid #d1d5db; border-radius: 8px; background-color: #ffffff;">
                 <div id="notification-status" style="font-size: 13px; color: #374151;">通知の状態を確認中...</div>
                 <button type="button" id="request-notify-btn" onclick="requestNotificationPermission()" style="margin-top: 8px; padding: 10px 14px; border: none; border-radius: 6px; background-color: #2563eb; color: #ffffff; font-size: 14px; font-weight: bold; cursor: pointer;">
@@ -265,8 +273,51 @@
             <div id="logs-container"></div>
         </section>
 
-        <!-- ==================== 5. 設定・データ移行画面 ==================== -->
+        <!-- ==================== 5. 設定・自動同期画面 ==================== -->
         <section id="view-settings" style="display: none;">
+            <!-- クラウド自動同期設定（GAS連携） -->
+            <div style="margin-bottom: 16px; padding: 14px; border: 2px solid #2563eb; border-radius: 10px; background-color: #ffffff;">
+                <h2 style="margin: 0 0 6px 0; font-size: 16px; color: #1d4ed8;">クラウド自動同期（GAS・LINE連携）</h2>
+                <p style="margin: 0 0 12px 0; font-size: 13px; color: #4b5563; line-height: 1.5;">
+                    Google Apps ScriptのウェブアプリURLと合言葉を設定すると、PCとスマホのデータが自動同期され、LINE通知の元データにも自動反映されます。
+                </p>
+
+                <div id="cloud-sync-message" style="margin-bottom: 12px; padding: 10px; border-radius: 6px; background-color: #f8fafc; border: 1px solid #e2e8f0; font-size: 13px; color: #334155;">
+                    状態：未連携（現在は端末内のみ保存）
+                </div>
+
+                <form id="cloud-config-form">
+                    <div style="margin-bottom: 10px;">
+                        <label style="display: block; font-size: 13px; font-weight: bold; margin-bottom: 4px;">GAS ウェブアプリURL</label>
+                        <input type="url" id="gas-webapp-url" placeholder="https://script.google.com/macros/s/..../exec" style="width: 100%; padding: 10px; font-size: 14px; border: 1px solid #cbd5e1; border-radius: 6px; box-sizing: border-box;">
+                    </div>
+
+                    <div style="margin-bottom: 10px;">
+                        <label style="display: block; font-size: 13px; font-weight: bold; margin-bottom: 4px;">合言葉（パスコード）</label>
+                        <input type="password" id="gas-passcode" placeholder="GASで設定した合言葉" style="width: 100%; padding: 10px; font-size: 15px; border: 1px solid #cbd5e1; border-radius: 6px; box-sizing: border-box;">
+                        <label style="display: inline-flex; align-items: center; gap: 6px; margin-top: 6px; font-size: 12px; color: #4b5563;">
+                            <input type="checkbox" onchange="togglePasscodeVisibility(this.checked)"> 合言葉を表示する
+                        </label>
+                    </div>
+
+                    <button type="submit" style="width: 100%; padding: 12px; border: none; border-radius: 8px; background-color: #1d4ed8; color: #ffffff; font-size: 15px; font-weight: bold; cursor: pointer; margin-bottom: 8px;">
+                        設定を保存して同期テスト
+                    </button>
+                </form>
+
+                <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+                    <button type="button" onclick="pullFromCloud(false)" style="flex: 1; min-width: 120px; padding: 10px; border: 1px solid #2563eb; border-radius: 6px; background-color: #eff6ff; color: #1d4ed8; font-size: 13px; font-weight: bold; cursor: pointer;">
+                        クラウドから読込
+                    </button>
+                    <button type="button" onclick="pushToCloud(false)" style="flex: 1; min-width: 120px; padding: 10px; border: 1px solid #2563eb; border-radius: 6px; background-color: #ffffff; color: #1d4ed8; font-size: 13px; font-weight: bold; cursor: pointer;">
+                        クラウドへ送信
+                    </button>
+                    <button type="button" onclick="clearCloudConfig()" style="width: 100%; padding: 9px; border: 1px solid #fca5a5; border-radius: 6px; background-color: #fef2f2; color: #b91c1c; font-size: 13px; cursor: pointer;">
+                        自動同期の連携を解除する
+                    </button>
+                </div>
+            </div>
+
             <!-- 各時限の開始時間設定 -->
             <div style="margin-bottom: 16px; padding: 14px; border: 1px solid #cbd5e1; border-radius: 10px; background-color: #ffffff;">
                 <h2 style="margin: 0 0 12px 0; font-size: 16px;">各時限の開始時間設定</h2>
@@ -302,11 +353,11 @@
                 </form>
             </div>
 
-            <!-- PC・スマホデータ移行 -->
+            <!-- PC・スマホ手動データ移行（バックアップ用） -->
             <div style="padding: 14px; border: 1px solid #cbd5e1; border-radius: 10px; background-color: #ffffff;">
-                <h2 style="margin: 0 0 8px 0; font-size: 16px;">PC・スマホ データ移行</h2>
+                <h2 style="margin: 0 0 8px 0; font-size: 16px;">手動バックアップ・データ移行</h2>
                 <p style="margin: 0 0 12px 0; font-size: 13px; color: #4b5563; line-height: 1.5;">
-                    PC版の「データを書き出す」でコピーした文字を下の欄に貼り付けて「読み込んで反映」を押すと、時間割・出席欠席・課題メモがそのまま移ります。
+                    自動同期を使わない場合や、念のためのバックアップとして手動で書き出し／読み込みができます。
                 </p>
                 <div style="display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 10px;">
                     <button type="button" onclick="exportBackupData()" style="flex: 1; min-width: 110px; padding: 10px; border: 1px solid #cbd5e1; border-radius: 6px; background-color: #f9fafb; font-size: 14px; cursor: pointer;">
@@ -315,11 +366,11 @@
                     <button type="button" onclick="copyBackupData()" style="flex: 1; min-width: 110px; padding: 10px; border: 1px solid #cbd5e1; border-radius: 6px; background-color: #f9fafb; font-size: 14px; cursor: pointer;">
                         コピー
                     </button>
-                    <button type="button" onclick="importBackupData()" style="width: 100%; padding: 12px; border: none; border-radius: 8px; background-color: #1d4ed8; color: #ffffff; font-size: 15px; font-weight: bold; cursor: pointer;">
+                    <button type="button" onclick="importBackupData()" style="width: 100%; padding: 12px; border: none; border-radius: 8px; background-color: #374151; color: #ffffff; font-size: 15px; font-weight: bold; cursor: pointer;">
                         読み込んで反映する
                     </button>
                 </div>
-                <textarea id="backup-data-area" rows="5" placeholder="書き出したデータ、またはPCから送ったデータをここに貼り付け" style="width: 100%; padding: 10px; font-size: 14px; border: 1px solid #cbd5e1; border-radius: 6px; box-sizing: border-box;"></textarea>
+                <textarea id="backup-data-area" rows="4" placeholder="書き出したデータ、またはPCから送ったデータをここに貼り付け" style="width: 100%; padding: 10px; font-size: 14px; border: 1px solid #cbd5e1; border-radius: 6px; box-sizing: border-box;"></textarea>
             </div>
         </section>
 
@@ -332,6 +383,7 @@
         const STORAGE_KEY_ASSIGNMENTS = 'university_attendance_assignments_v1';
         const STORAGE_KEY_ASSIGNMENT_NOTIFIED = 'university_attendance_assignment_notified_v1';
         const STORAGE_KEY_NOTIFICATION_LOGS = 'university_attendance_notification_logs_v1';
+        const STORAGE_KEY_CLOUD_CONFIG = 'university_attendance_cloud_config_v1';
         const MAX_REMINDER_COUNT = 10;
 
         const DEFAULT_PERIOD_TIMES = {
@@ -351,7 +403,7 @@
             timetable: '時間割・出席管理',
             memo: '課題メモ・ToDo',
             history: '通知記録',
-            settings: '設定・データ移行'
+            settings: '設定・自動同期'
         };
 
         let periodTimes = loadPeriodTimes();
@@ -359,6 +411,7 @@
         let notifiedToday = loadNotified();
         let assignments = loadAssignments();
         let assignmentNotifiedToday = loadAssignmentNotified();
+        let cloudConfig = loadCloudConfig();
 
         let currentView = 'home';
         const initialTodayDay = daysOfWeek[new Date().getDay()];
@@ -366,6 +419,10 @@
         let pendingAttendanceQueue = [];
         let pendingAssignmentNoticeQueue = [];
         let reminderState = {};
+
+        let cloudPushTimer = null;
+        let isCloudSyncing = false;
+        let lastCloudPullAt = 0;
 
         function escapeHtml(text) {
             return String(text ?? '')
@@ -403,6 +460,235 @@
             document.getElementById('header-today-label').textContent = `${m}月${d}日（${day}）`;
         }
 
+        // ==================== クラウド自動同期（GAS連携） ====================
+        function loadCloudConfig() {
+            const saved = localStorage.getItem(STORAGE_KEY_CLOUD_CONFIG);
+            if (!saved) return { url: '', passcode: '' };
+            try {
+                const parsed = JSON.parse(saved);
+                return {
+                    url: typeof parsed.url === 'string' ? parsed.url.trim() : '',
+                    passcode: typeof parsed.passcode === 'string' ? parsed.passcode : ''
+                };
+            } catch (e) {
+                return { url: '', passcode: '' };
+            }
+        }
+
+        function saveCloudConfig() {
+            localStorage.setItem(STORAGE_KEY_CLOUD_CONFIG, JSON.stringify(cloudConfig));
+        }
+
+        function isCloudConfigured() {
+            return Boolean(cloudConfig.url && cloudConfig.passcode);
+        }
+
+        function updateSyncStatusUI(state, detailText) {
+            const headerBtn = document.getElementById('header-sync-btn');
+            const msgEl = document.getElementById('cloud-sync-message');
+
+            if (state === 'unconfigured') {
+                headerBtn.textContent = '未連携';
+                headerBtn.style.backgroundColor = 'rgba(255,255,255,0.16)';
+                if (msgEl) {
+                    msgEl.textContent = detailText || '状態：未連携（現在は端末内のみ保存）';
+                    msgEl.style.backgroundColor = '#f8fafc';
+                    msgEl.style.color = '#334155';
+                }
+            } else if (state === 'syncing') {
+                headerBtn.textContent = '同期中...';
+                headerBtn.style.backgroundColor = 'rgba(251,191,36,0.35)';
+                if (msgEl) {
+                    msgEl.textContent = detailText || '状態：クラウドと通信中...';
+                    msgEl.style.backgroundColor = '#fefce8';
+                    msgEl.style.color = '#854d0e';
+                }
+            } else if (state === 'synced') {
+                headerBtn.textContent = '同期済';
+                headerBtn.style.backgroundColor = 'rgba(34,197,94,0.35)';
+                if (msgEl) {
+                    msgEl.textContent = detailText || `状態：同期済み（${formatNowTimestamp()}）`;
+                    msgEl.style.backgroundColor = '#f0fdf4';
+                    msgEl.style.color = '#166534';
+                }
+            } else if (state === 'error') {
+                headerBtn.textContent = '同期エラー';
+                headerBtn.style.backgroundColor = 'rgba(239,68,68,0.45)';
+                if (msgEl) {
+                    msgEl.textContent = detailText || '状態：同期に失敗しました。URL・合言葉・通信状態を確認してください。';
+                    msgEl.style.backgroundColor = '#fef2f2';
+                    msgEl.style.color = '#991b1b';
+                }
+            }
+        }
+
+        function handleHeaderSyncClick() {
+            if (!isCloudConfigured()) {
+                switchView('settings');
+                return;
+            }
+            pullFromCloud(false);
+        }
+
+        function renderCloudConfigInputs() {
+            document.getElementById('gas-webapp-url').value = cloudConfig.url || '';
+            document.getElementById('gas-passcode').value = cloudConfig.passcode || '';
+        }
+
+        function togglePasscodeVisibility(show) {
+            document.getElementById('gas-passcode').type = show ? 'text' : 'password';
+        }
+
+        function buildSyncPayloadData() {
+            return {
+                version: 1,
+                updatedAt: Date.now(),
+                periodTimes: periodTimes,
+                courses: courses,
+                assignments: assignments,
+                logs: loadLogs()
+            };
+        }
+
+        function applyCloudData(data) {
+            if (!data || typeof data !== 'object') return;
+
+            if (data.periodTimes && typeof data.periodTimes === 'object') {
+                periodTimes = { ...DEFAULT_PERIOD_TIMES, ...data.periodTimes };
+                savePeriodTimes(false);
+            }
+            if (Array.isArray(data.courses)) {
+                courses = data.courses;
+                saveCourses(false);
+            }
+            if (Array.isArray(data.assignments)) {
+                assignments = data.assignments;
+                saveAssignments(false);
+            }
+            if (Array.isArray(data.logs)) {
+                saveLogs(data.logs, false);
+            }
+
+            renderAllViews();
+        }
+
+        function scheduleCloudPush() {
+            if (!isCloudConfigured()) return;
+            if (cloudPushTimer) clearTimeout(cloudPushTimer);
+            cloudPushTimer = setTimeout(() => {
+                cloudPushTimer = null;
+                pushToCloud(true);
+            }, 600);
+        }
+
+        async function pushToCloud(silent = true) {
+            if (!isCloudConfigured()) {
+                if (!silent) window.alert('先にGAS ウェブアプリURLと合言葉を設定してください。');
+                return false;
+            }
+
+            isCloudSyncing = true;
+            updateSyncStatusUI('syncing', '状態：クラウドへ保存中...');
+
+            try {
+                const res = await fetch(cloudConfig.url, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                    body: JSON.stringify({
+                        passcode: cloudConfig.passcode,
+                        data: buildSyncPayloadData()
+                    })
+                });
+
+                const result = await res.json();
+                if (!result || result.ok !== true) {
+                    throw new Error(result && result.error ? result.error : '保存に失敗しました');
+                }
+
+                updateSyncStatusUI('synced', `状態：クラウドへ保存完了（${formatNowTimestamp()}）`);
+                if (!silent) window.alert('クラウドへデータを保存しました！');
+                return true;
+            } catch (err) {
+                updateSyncStatusUI('error', `状態：保存エラー（${err.message}）`);
+                if (!silent) window.alert(`クラウドへの保存に失敗しました。\n${err.message}`);
+                return false;
+            } finally {
+                isCloudSyncing = false;
+            }
+        }
+
+        async function pullFromCloud(silent = true) {
+            if (!isCloudConfigured()) {
+                if (!silent) window.alert('先にGAS ウェブアプリURLと合言葉を設定してください。');
+                return false;
+            }
+
+            isCloudSyncing = true;
+            lastCloudPullAt = Date.now();
+            updateSyncStatusUI('syncing', '状態：クラウドから最新データを読込中...');
+
+            try {
+                const separator = cloudConfig.url.includes('?') ? '&' : '?';
+                const requestUrl = `${cloudConfig.url}${separator}passcode=${encodeURIComponent(cloudConfig.passcode)}&t=${Date.now()}`;
+                const res = await fetch(requestUrl, { method: 'GET' });
+                const result = await res.json();
+
+                if (!result || result.ok !== true) {
+                    throw new Error(result && result.error ? result.error : '読込に失敗しました');
+                }
+
+                if (result.data && typeof result.data === 'object') {
+                    applyCloudData(result.data);
+                    updateSyncStatusUI('synced', `状態：クラウドと同期済み（${formatNowTimestamp()}）`);
+                    if (!silent) window.alert('クラウドから最新データを読み込みました！');
+                } else {
+                    // クラウドが空で端末内にデータがある場合は初回アップロード
+                    const hasLocal = courses.length > 0 || assignments.length > 0;
+                    if (hasLocal) {
+                        const pushed = await pushToCloud(true);
+                        if (pushed && !silent) {
+                            window.alert('接続成功！端末内のデータをクラウドへ初回保存しました。');
+                        }
+                    } else {
+                        updateSyncStatusUI('synced', `状態：接続成功（${formatNowTimestamp()}）`);
+                        if (!silent) window.alert('接続に成功しました！');
+                    }
+                }
+                return true;
+            } catch (err) {
+                updateSyncStatusUI('error', `状態：読込エラー（${err.message}）`);
+                if (!silent) window.alert(`クラウドとの接続に失敗しました。\n${err.message}`);
+                return false;
+            } finally {
+                isCloudSyncing = false;
+            }
+        }
+
+        document.getElementById('cloud-config-form').addEventListener('submit', async function(e) {
+            e.preventDefault();
+            const url = document.getElementById('gas-webapp-url').value.trim();
+            const passcode = document.getElementById('gas-passcode').value.trim();
+
+            if (!url || !passcode) {
+                window.alert('GAS ウェブアプリURLと合言葉の両方を入力してください。');
+                return;
+            }
+
+            cloudConfig = { url, passcode };
+            saveCloudConfig();
+            await pullFromCloud(false);
+        });
+
+        function clearCloudConfig() {
+            if (!isCloudConfigured()) return;
+            if (window.confirm('クラウド自動同期の連携を解除しますか？（端末内のデータは消えません）')) {
+                cloudConfig = { url: '', passcode: '' };
+                saveCloudConfig();
+                renderCloudConfigInputs();
+                updateSyncStatusUI('unconfigured');
+            }
+        }
+
         // ==================== ハンバーガーメニュー制御 ====================
         function openDrawer() {
             document.getElementById('drawer-overlay').style.display = 'block';
@@ -427,6 +713,20 @@
                     btn.style.color = '#1f2937';
                 }
             });
+        }
+
+        function renderAllViews() {
+            renderPeriodTimesInputs();
+            syncStartTimeWithPeriod();
+            renderTodayClasses();
+            renderDayTabs();
+            renderDayTimetable();
+            renderStartupAssignmentBanner();
+            renderAssignmentCourseOptions();
+            renderAssignmentsList();
+            renderLogs();
+            renderAttendanceConfirmArea();
+            renderAssignmentNoticeArea();
         }
 
         function switchView(viewName) {
@@ -454,6 +754,7 @@
             } else if (viewName === 'history') {
                 renderLogs();
             } else if (viewName === 'settings') {
+                renderCloudConfigInputs();
                 renderPeriodTimesInputs();
             }
 
@@ -471,8 +772,9 @@
             }
         }
 
-        function savePeriodTimes() {
+        function savePeriodTimes(shouldPush = true) {
             localStorage.setItem(STORAGE_KEY_PERIOD_TIMES, JSON.stringify(periodTimes));
+            if (shouldPush) scheduleCloudPush();
         }
 
         function loadCourses() {
@@ -485,8 +787,9 @@
             }
         }
 
-        function saveCourses() {
+        function saveCourses(shouldPush = true) {
             localStorage.setItem(STORAGE_KEY_COURSES, JSON.stringify(courses));
+            if (shouldPush) scheduleCloudPush();
         }
 
         function loadNotified() {
@@ -513,8 +816,9 @@
             }
         }
 
-        function saveAssignments() {
+        function saveAssignments(shouldPush = true) {
             localStorage.setItem(STORAGE_KEY_ASSIGNMENTS, JSON.stringify(assignments));
+            if (shouldPush) scheduleCloudPush();
         }
 
         function loadAssignmentNotified() {
@@ -541,10 +845,11 @@
             }
         }
 
-        function saveLogs(logs) {
+        function saveLogs(logs, shouldPush = true) {
             try {
                 localStorage.setItem(STORAGE_KEY_NOTIFICATION_LOGS, JSON.stringify(logs));
             } catch (e) {}
+            if (shouldPush) scheduleCloudPush();
         }
 
         function appendNotificationLog(category, title, detail) {
@@ -559,7 +864,7 @@
             if (logs.length > 500) {
                 logs = logs.slice(0, 500);
             }
-            saveLogs(logs);
+            saveLogs(logs, true);
             if (currentView === 'history') {
                 renderLogs();
             }
@@ -583,7 +888,7 @@
             const btnEl = document.getElementById('request-notify-btn');
 
             if (!('Notification' in window)) {
-                statusEl.textContent = 'ブラウザ通知に未対応（画面上の確認枠と記録は利用できます）';
+                statusEl.textContent = 'ブラウザ通知に未対応（画面上の確認枠とLINE通知で運用できます）';
                 btnEl.style.display = 'none';
                 return;
             }
@@ -694,7 +999,7 @@
                     course.absent += 1;
                     appendNotificationLog('response', `欠席回答：${course.name}`, `「いいえ（欠席 +1）」を選択しました（累計: 出席${course.attended}/15, 欠席${course.absent}/4）`);
                 }
-                saveCourses();
+                saveCourses(true);
             }
 
             renderAttendanceConfirmArea();
@@ -930,7 +1235,7 @@
             }
 
             selectedDayTab = day;
-            saveCourses();
+            saveCourses(true);
             cancelEdit();
             renderDayTabs();
             renderDayTimetable();
@@ -950,7 +1255,7 @@
                 course.absent = Math.max(0, course.absent + delta);
             }
 
-            saveCourses();
+            saveCourses(true);
             renderTodayClasses();
             renderDayTimetable();
         }
@@ -971,7 +1276,7 @@
             }
 
             course.attended = parsed;
-            saveCourses();
+            saveCourses(true);
             renderTodayClasses();
             renderDayTimetable();
         }
@@ -983,7 +1288,7 @@
             if (window.confirm(`「${course.name}」の出席・欠席数を0にリセットしますか？`)) {
                 course.attended = 0;
                 course.absent = 0;
-                saveCourses();
+                saveCourses(true);
                 renderTodayClasses();
                 renderDayTimetable();
             }
@@ -997,7 +1302,7 @@
                 courses = courses.filter(c => c.id !== courseId);
                 pendingAttendanceQueue = pendingAttendanceQueue.filter(id => id !== courseId);
                 delete reminderState[courseId];
-                saveCourses();
+                saveCourses(true);
                 renderTodayClasses();
                 renderDayTimetable();
                 renderAttendanceConfirmArea();
@@ -1117,7 +1422,7 @@
                 }
             }
 
-            saveAssignments();
+            saveAssignments(true);
             renderStartupAssignmentBanner();
             renderAssignmentsList();
         }
@@ -1293,7 +1598,7 @@
 
         function deleteAssignment(assignmentId) {
             assignments = assignments.filter(a => a.id !== assignmentId);
-            saveAssignments();
+            saveAssignments(true);
             if (document.getElementById('edit-assignment-id').value === String(assignmentId)) {
                 cancelMemoEdit();
             }
@@ -1345,7 +1650,7 @@
                 });
             }
 
-            saveAssignments();
+            saveAssignments(true);
             cancelMemoEdit();
             renderStartupAssignmentBanner();
             renderAssignmentsList();
@@ -1395,14 +1700,14 @@
         }
 
         function deleteSingleLog(logId) {
-            saveLogs(loadLogs().filter(item => item.id !== logId));
+            saveLogs(loadLogs().filter(item => item.id !== logId), true);
             renderLogs();
         }
 
         function clearAllLogs() {
             if (loadLogs().length === 0) return;
             if (window.confirm('通知記録をすべて削除しますか？')) {
-                saveLogs([]);
+                saveLogs([], true);
                 renderLogs();
             }
         }
@@ -1440,7 +1745,7 @@
             }).join('');
         }
 
-        // ==================== 設定・データ移行 ====================
+        // ==================== 設定・手動データ移行 ====================
         function renderPeriodTimesInputs() {
             periods.forEach(period => {
                 const input = document.getElementById(`period-time-${period}`);
@@ -1464,7 +1769,7 @@
                 const val = document.getElementById(`period-time-${period}`).value;
                 if (val) periodTimes[period] = val;
             });
-            savePeriodTimes();
+            savePeriodTimes(true);
             syncStartTimeWithPeriod();
             renderDayTimetable();
             window.alert('各時限の開始時間を保存しました。');
@@ -1472,7 +1777,7 @@
 
         function resetPeriodTimesToDefault() {
             periodTimes = { ...DEFAULT_PERIOD_TIMES };
-            savePeriodTimes();
+            savePeriodTimes(true);
             renderPeriodTimesInputs();
             syncStartTimeWithPeriod();
             renderDayTimetable();
@@ -1521,23 +1826,19 @@
 
                 if (parsed.periodTimes && typeof parsed.periodTimes === 'object') {
                     periodTimes = { ...DEFAULT_PERIOD_TIMES, ...parsed.periodTimes };
-                    savePeriodTimes();
+                    savePeriodTimes(false);
                 }
                 if (Array.isArray(parsed.courses)) {
                     courses = parsed.courses;
-                    saveCourses();
+                    saveCourses(false);
                 }
                 if (Array.isArray(parsed.assignments)) {
                     assignments = parsed.assignments;
-                    saveAssignments();
+                    saveAssignments(false);
                 }
 
-                renderPeriodTimesInputs();
-                syncStartTimeWithPeriod();
-                renderTodayClasses();
-                renderDayTimetable();
-                renderStartupAssignmentBanner();
-                renderAssignmentsList();
+                renderAllViews();
+                scheduleCloudPush();
                 window.alert('データを反映しました！');
             } catch (e) {
                 window.alert('データの形式が正しくありません。書き出した文字列をそのまま貼り付けてください。');
@@ -1551,20 +1852,25 @@
             renderTodayClasses();
             renderAttendanceConfirmArea();
             if (currentView === 'history') renderLogs();
+
+            // 15秒以上空いて戻ってきたらクラウドから最新データを再取得
+            if (isCloudConfigured() && !isCloudSyncing && (Date.now() - lastCloudPullAt >= 15000)) {
+                pullFromCloud(true);
+            }
         });
 
         document.getElementById('assignment-due-date').value = getTodayDateString();
         updateHeaderDate();
         updateNotificationStatusUI();
-        renderPeriodTimesInputs();
-        syncStartTimeWithPeriod();
+        renderCloudConfigInputs();
+        updateSyncStatusUI(isCloudConfigured() ? 'synced' : 'unconfigured', isCloudConfigured() ? '状態：連携設定済み（起動時に自動同期します）' : undefined);
         updateNavActiveStyles();
-        renderTodayClasses();
-        renderDayTabs();
-        renderDayTimetable();
-        renderStartupAssignmentBanner();
-        renderAttendanceConfirmArea();
-        renderAssignmentNoticeArea();
+        renderAllViews();
+
+        if (isCloudConfigured()) {
+            pullFromCloud(true);
+        }
+
         checkClassTime();
         checkDailyAssignmentNotifications();
         setInterval(checkClassTime, 2000);
