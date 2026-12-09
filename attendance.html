@@ -1,0 +1,1123 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <title>大学出席管理システム</title>
+</head>
+<body style="font-family: sans-serif; margin: 20px;">
+
+    <h1>授業出席・欠席管理</h1>
+
+    <!-- 別ページへの移動リンク -->
+    <div style="margin-bottom: 15px; display: flex; gap: 10px; flex-wrap: wrap;">
+        <a href="memo.html" style="display: inline-block; padding: 8px 14px; border: 1px solid #2563eb; background-color: #eff6ff; color: #1d4ed8; text-decoration: none; font-weight: bold;">
+            課題メモの登録・編集ページへ行く
+        </a>
+        <a href="history.html" style="display: inline-block; padding: 8px 14px; border: 1px solid #4b5563; background-color: #f3f4f6; color: #1f2937; text-decoration: none; font-weight: bold;">
+            通知記録ページへ行く
+        </a>
+        <a href="mobile.html" style="display: inline-block; padding: 8px 14px; border: 1px solid #059669; background-color: #ecfdf5; color: #047857; text-decoration: none; font-weight: bold;">
+            スマホ版（mobile.html）を開く
+        </a>
+    </div>
+
+    <!-- 1. デスクトップ通知の状態・許可ボタン -->
+    <div id="notification-status-bar" style="margin-bottom: 12px; padding: 8px; border: 1px solid #ccc; background-color: #f9fafb;">
+        <span id="notification-status">デスクトップ通知の状態を確認中...</span>
+        <button type="button" id="request-notify-btn" onclick="requestNotificationPermission()" style="margin-left: 10px;">通知を許可する</button>
+    </div>
+
+    <!-- 2. 【デスクトップ通知確認の下】授業参加の確認エリア（課題・ToDoとは完全分離） -->
+    <div id="attendance-confirm-area" style="display:none; margin-bottom: 15px; padding: 14px; border: 3px solid #2563eb; background-color: #dbeafe;">
+        <div id="attendance-confirm-message" style="font-size: 16px; font-weight: bold; margin-bottom: 10px; color: #1e3a8a;"></div>
+        <div id="attendance-confirm-buttons"></div>
+    </div>
+
+    <!-- 3. 課題の毎日通知エリア（授業参加確認・ToDoリストとは完全分離） -->
+    <div id="assignment-notice-area" style="display:none; margin-bottom: 15px; padding: 12px; border: 2px solid #0284c7; background-color: #f0f9ff;">
+        <div style="font-size: 13px; font-weight: bold; color: #0369a1; margin-bottom: 4px;">課題のお知らせ</div>
+        <div id="assignment-notice-message" style="font-size: 15px; font-weight: bold; margin-bottom: 8px; color: #0f172a;"></div>
+        <div id="assignment-notice-buttons"></div>
+    </div>
+
+    <!-- 4. ブラウザを開いたときに表示される課題の残り日数＆小さめToDoリスト枠（通知とは完全分離） -->
+    <div id="startup-assignment-banner" style="display:none; margin-bottom: 15px; padding: 16px; border: 3px solid #1d4ed8; background-color: #eff6ff;">
+        <div style="font-size: 14px; font-weight: bold; color: #1e40af; margin-bottom: 6px;">提出期限が近い課題とToDoリスト</div>
+        <div id="startup-assignment-list"></div>
+    </div>
+
+    <!-- 左右2カラムのコンテナ -->
+    <div style="display: flex; gap: 30px; align-items: flex-start; flex-wrap: wrap;">
+
+        <!-- 【左カラム】設定・登録エリア -->
+        <div style="flex: 1; min-width: 300px; max-width: 420px;">
+            <!-- 各時限の開始時間設定 -->
+            <h2>各時限の開始時間設定</h2>
+            <form id="period-times-form">
+                <label>1限: <input type="time" id="period-time-1限" required></label><br><br>
+                <label>2限: <input type="time" id="period-time-2限" required></label><br><br>
+                <label>3限: <input type="time" id="period-time-3限" required></label><br><br>
+                <label>4限: <input type="time" id="period-time-4限" required></label><br><br>
+                <label>5限: <input type="time" id="period-time-5限" required></label><br><br>
+                <button type="submit">時間帯を保存</button>
+                <button type="button" onclick="resetPeriodTimesToDefault()">初期値（9:00〜）に戻す</button>
+            </form>
+
+            <hr style="margin: 25px 0;">
+
+            <!-- 時間割の登録・編集フォーム -->
+            <h2 id="form-title">時間割の登録・編集</h2>
+            <form id="course-form">
+                <input type="hidden" id="edit-id" value="">
+
+                <label>曜日:
+                    <select id="day">
+                        <option value="月">月曜日</option>
+                        <option value="火">火曜日</option>
+                        <option value="水">水曜日</option>
+                        <option value="木">木曜日</option>
+                        <option value="金">金曜日</option>
+                        <option value="土">土曜日</option>
+                    </select>
+                </label>
+                <br><br>
+                <label>時限:
+                    <select id="period" onchange="syncStartTimeWithPeriod()">
+                        <option value="1限">1限</option>
+                        <option value="2限">2限</option>
+                        <option value="3限">3限</option>
+                        <option value="4限">4限</option>
+                        <option value="5限">5限</option>
+                    </select>
+                </label>
+                <br><br>
+                <label>開始時間:
+                    <input type="time" id="start-time" required>
+                </label>
+                <br><br>
+                <label>授業名:
+                    <input type="text" id="course-name" placeholder="例: 経済学基礎" required>
+                </label>
+                <br><br>
+                <button type="submit" id="submit-btn">登録</button>
+                <button type="button" id="cancel-edit-btn" style="display:none;" onclick="cancelEdit()">編集をキャンセル</button>
+            </form>
+
+            <hr style="margin: 25px 0;">
+
+            <!-- PC・スマホ間データ移行 -->
+            <h2>PC・スマホ データ移行</h2>
+            <p style="font-size: 13px; color: #374151;">時間割・出席欠席・課題メモをまとめて書き出し／読み込みできます。</p>
+            <div style="margin-bottom: 10px;">
+                <button type="button" onclick="exportBackupData()">データを書き出す</button>
+                <button type="button" onclick="copyBackupData()" style="margin-left: 6px;">テキストをコピー</button>
+                <button type="button" onclick="importBackupData()" style="margin-left: 6px;">読み込んで反映</button>
+            </div>
+            <textarea id="backup-data-area" rows="4" style="width: 100%; box-sizing: border-box;" placeholder="「データを書き出す」を押すとここにデータが出ます。読み込むときはここに貼り付けて「読み込んで反映」を押してください。"></textarea>
+        </div>
+
+        <!-- 【右カラム】時間割表・ステータス確認エリア -->
+        <div style="flex: 2; min-width: 320px;">
+            <!-- 時間割表 -->
+            <h2>時間割表</h2>
+            <p>マスにカーソルを合わせると青く光ります。授業名を押すと状況が表示され、空きマスを押すとそのコマをセットできます。</p>
+            <table border="1" cellpadding="8" cellspacing="0" id="timetable" style="width: 100%; border-collapse: collapse;">
+                <thead>
+                    <tr bgcolor="#f2f2f2">
+                        <th>時限</th>
+                        <th>月</th>
+                        <th>火</th>
+                        <th>水</th>
+                        <th>木</th>
+                        <th>金</th>
+                        <th>土</th>
+                    </tr>
+                </thead>
+                <tbody id="timetable-body"></tbody>
+            </table>
+
+            <hr style="margin: 25px 0;">
+
+            <!-- 選択した授業の出席・欠席状況表示エリア -->
+            <h2>授業ステータス確認</h2>
+            <div id="status-area">
+                <p>確認したい授業を上の時間割表からクリックしてください。</p>
+            </div>
+        </div>
+
+    </div>
+
+    <script>
+        const STORAGE_KEY_COURSES = 'university_attendance_courses_v1';
+        const STORAGE_KEY_NOTIFIED = 'university_attendance_notified_v1';
+        const STORAGE_KEY_PERIOD_TIMES = 'university_attendance_period_times_v1';
+        const STORAGE_KEY_ASSIGNMENTS = 'university_attendance_assignments_v1';
+        const STORAGE_KEY_ASSIGNMENT_NOTIFIED = 'university_attendance_assignment_notified_v1';
+        const STORAGE_KEY_NOTIFICATION_LOGS = 'university_attendance_notification_logs_v1';
+        const MAX_REMINDER_COUNT = 10;
+
+        const DEFAULT_PERIOD_TIMES = {
+            "1限": "09:00",
+            "2限": "10:40",
+            "3限": "13:00",
+            "4限": "14:40",
+            "5限": "16:20"
+        };
+
+        let periodTimes = loadPeriodTimes();
+        let courses = loadCourses();
+        let notifiedToday = loadNotified();
+        let assignments = loadAssignments();
+        let assignmentNotifiedToday = loadAssignmentNotified();
+        let selectedCourseId = null;
+        let activeSlot = null;
+        let pendingAttendanceQueue = [];
+        let pendingAssignmentNoticeQueue = [];
+        let reminderState = {};
+
+        const daysOfWeek = ["日", "月", "火", "水", "木", "金", "土"];
+        const tableDays = ["月", "火", "水", "木", "金", "土"];
+        const periods = ["1限", "2限", "3限", "4限", "5限"];
+
+        function formatNowTimestamp() {
+            const now = new Date();
+            const y = now.getFullYear();
+            const m = String(now.getMonth() + 1).padStart(2, '0');
+            const d = String(now.getDate()).padStart(2, '0');
+            const hh = String(now.getHours()).padStart(2, '0');
+            const mm = String(now.getMinutes()).padStart(2, '0');
+            const ss = String(now.getSeconds()).padStart(2, '0');
+            return `${y}/${m}/${d} ${hh}:${mm}:${ss}`;
+        }
+
+        function appendNotificationLog(category, title, detail) {
+            let logs = [];
+            try {
+                const saved = localStorage.getItem(STORAGE_KEY_NOTIFICATION_LOGS);
+                if (saved) logs = JSON.parse(saved);
+            } catch (e) {
+                logs = [];
+            }
+
+            logs.unshift({
+                id: Date.now() + Math.floor(Math.random() * 100000),
+                timestamp: formatNowTimestamp(),
+                category: category,
+                title: title,
+                detail: detail
+            });
+
+            if (logs.length > 500) {
+                logs = logs.slice(0, 500);
+            }
+
+            try {
+                localStorage.setItem(STORAGE_KEY_NOTIFICATION_LOGS, JSON.stringify(logs));
+            } catch (e) {}
+        }
+
+        function openAttendanceSiteFromNotification() {
+            try {
+                window.focus();
+            } catch (e) {}
+
+            try {
+                if (window.location.href) {
+                    const opened = window.open(window.location.href, '_blank');
+                    if (!opened) {
+                        window.location.href = window.location.href;
+                    }
+                }
+            } catch (e) {
+                try {
+                    window.location.href = window.location.href;
+                } catch (err) {}
+            }
+        }
+
+        function exportBackupData() {
+            const payload = {
+                version: 1,
+                periodTimes: periodTimes,
+                courses: courses,
+                assignments: assignments
+            };
+            document.getElementById('backup-data-area').value = JSON.stringify(payload);
+        }
+
+        function copyBackupData() {
+            const area = document.getElementById('backup-data-area');
+            if (!area.value.trim()) {
+                exportBackupData();
+            }
+            area.select();
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+                navigator.clipboard.writeText(area.value).then(() => {
+                    window.alert('データをコピーしました！');
+                }).catch(() => {
+                    document.execCommand('copy');
+                    window.alert('データをコピーしました！');
+                });
+            } else {
+                document.execCommand('copy');
+                window.alert('データをコピーしました！');
+            }
+        }
+
+        function importBackupData() {
+            const raw = document.getElementById('backup-data-area').value.trim();
+            if (!raw) {
+                window.alert('読み込むデータを貼り付けてください。');
+                return;
+            }
+
+            try {
+                const parsed = JSON.parse(raw);
+                if (!parsed || typeof parsed !== 'object') {
+                    throw new Error('Invalid format');
+                }
+
+                if (parsed.periodTimes && typeof parsed.periodTimes === 'object') {
+                    periodTimes = { ...DEFAULT_PERIOD_TIMES, ...parsed.periodTimes };
+                    savePeriodTimes();
+                }
+                if (Array.isArray(parsed.courses)) {
+                    courses = parsed.courses;
+                    saveCourses();
+                }
+                if (Array.isArray(parsed.assignments)) {
+                    assignments = parsed.assignments;
+                    saveAssignments();
+                }
+
+                selectedCourseId = null;
+                activeSlot = null;
+                renderPeriodTimesInputs();
+                syncStartTimeWithPeriod();
+                renderTimetable();
+                renderStartupAssignmentBanner();
+                document.getElementById('status-area').innerHTML = '<p>確認したい授業を上の時間割表からクリックしてください。</p>';
+                window.alert('データを反映しました！');
+            } catch (e) {
+                window.alert('データの形式が正しくありません。書き出した文字列をそのまま貼り付けてください。');
+            }
+        }
+
+        function calcDaysRemaining(dueDateStr) {
+            if (!dueDateStr) return null;
+            const parts = dueDateStr.split('-').map(Number);
+            if (parts.length !== 3) return null;
+            const now = new Date();
+            const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+            const dueStart = new Date(parts[0], parts[1] - 1, parts[2]);
+            const diffMs = dueStart.getTime() - todayStart.getTime();
+            return Math.round(diffMs / (1000 * 60 * 60 * 24));
+        }
+
+        function formatRemainingPhrase(days) {
+            if (days === null) return '';
+            if (days > 0) return `この課題まであと${days}日です`;
+            if (days === 0) return 'この課題は今日が提出期限です';
+            return `この課題の提出期限を${Math.abs(days)}日過ぎています`;
+        }
+
+        function getMemoTodoLines(memoText) {
+            if (!memoText || !memoText.trim()) return [];
+            return memoText
+                .split(/\r?\n/)
+                .map(line => line.trim())
+                .filter(line => line.length > 0);
+        }
+
+        function loadAssignments() {
+            const saved = localStorage.getItem(STORAGE_KEY_ASSIGNMENTS);
+            if (!saved) return [];
+            try {
+                return JSON.parse(saved);
+            } catch (e) {
+                return [];
+            }
+        }
+
+        function saveAssignments() {
+            localStorage.setItem(STORAGE_KEY_ASSIGNMENTS, JSON.stringify(assignments));
+        }
+
+        function loadAssignmentNotified() {
+            const saved = localStorage.getItem(STORAGE_KEY_ASSIGNMENT_NOTIFIED);
+            if (!saved) return {};
+            try {
+                return JSON.parse(saved);
+            } catch (e) {
+                return {};
+            }
+        }
+
+        function saveAssignmentNotified() {
+            localStorage.setItem(STORAGE_KEY_ASSIGNMENT_NOTIFIED, JSON.stringify(assignmentNotifiedToday));
+        }
+
+        function toggleTodoCheckedOnAttendance(assignmentId, lineIndex) {
+            const item = assignments.find(a => a.id === assignmentId);
+            if (!item) return;
+
+            const lines = getMemoTodoLines(item.memo);
+            if (!Array.isArray(item.completedTodos)) {
+                item.completedTodos = [];
+            }
+
+            const idx = item.completedTodos.indexOf(lineIndex);
+            if (idx >= 0) {
+                item.completedTodos.splice(idx, 1);
+            } else {
+                item.completedTodos.push(lineIndex);
+            }
+
+            if (lines.length > 0 && item.completedTodos.length >= lines.length) {
+                assignments = assignments.filter(a => a.id !== assignmentId);
+            }
+
+            saveAssignments();
+            renderStartupAssignmentBanner();
+        }
+
+        function renderSmallTodoListHtml(item) {
+            const lines = getMemoTodoLines(item.memo);
+            if (lines.length === 0) return '';
+
+            const completedList = Array.isArray(item.completedTodos) ? item.completedTodos : [];
+
+            const todoRows = lines.map((line, index) => {
+                const isChecked = completedList.includes(index);
+                const textDecoration = isChecked ? 'line-through' : 'none';
+                const color = isChecked ? '#6b7280' : '#1f2937';
+
+                return `
+                    <li style="list-style: none; margin: 4px 0; display: flex; align-items: center; gap: 8px;">
+                        <input
+                            type="checkbox"
+                            ${isChecked ? 'checked' : ''}
+                            onchange="toggleTodoCheckedOnAttendance(${item.id}, ${index})"
+                            style="width: 16px; height: 16px; cursor: pointer; flex-shrink: 0;"
+                        >
+                        <span style="font-size: 15px; line-height: 1.4; text-decoration: ${textDecoration}; color: ${color}; word-break: break-word;">
+                            ${line}
+                        </span>
+                    </li>
+                `;
+            }).join('');
+
+            return `
+                <ul style="margin: 8px 0 4px 0; padding: 6px 10px; background-color: #f1f5f9; border: 1px solid #e2e8f0; border-radius: 4px;">
+                    ${todoRows}
+                </ul>
+            `;
+        }
+
+        function renderStartupAssignmentBanner() {
+            const bannerEl = document.getElementById('startup-assignment-banner');
+            const listEl = document.getElementById('startup-assignment-list');
+            if (!bannerEl || !listEl) return;
+
+            assignments = loadAssignments();
+
+            if (assignments.length === 0) {
+                bannerEl.style.display = 'none';
+                return;
+            }
+
+            const sorted = [...assignments].sort((a, b) => a.dueDate.localeCompare(b.dueDate));
+            bannerEl.style.display = 'block';
+
+            listEl.innerHTML = sorted.map(item => {
+                const course = courses.find(c => c.id === item.courseId);
+                const courseName = course ? course.name : item.courseName;
+                const days = calcDaysRemaining(item.dueDate);
+                let bigDaysLabel = '';
+                if (days > 0) {
+                    bigDaysLabel = `あと ${days} 日`;
+                } else if (days === 0) {
+                    bigDaysLabel = '今日が期限';
+                } else {
+                    bigDaysLabel = `${Math.abs(days)} 日超過`;
+                }
+
+                const smallTodoHtml = renderSmallTodoListHtml(item);
+
+                return `
+                    <div style="padding: 10px 12px; margin-bottom: 8px; background-color: #ffffff; border-left: 5px solid #2563eb;">
+                        <div>
+                            <span style="font-size: 24px; font-weight: bold; color: #1d4ed8; margin-right: 12px;">${bigDaysLabel}</span>
+                            <span style="font-size: 16px; font-weight: bold;">【${courseName}】${item.title}</span>
+                            <span style="font-size: 13px; color: #4b5563; margin-left: 8px;">（期限: ${item.dueDate}）</span>
+                        </div>
+                        ${smallTodoHtml}
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function checkDailyAssignmentNotifications() {
+            const todayKeyDate = new Date().toDateString();
+            let triggeredAny = false;
+
+            assignments.forEach(item => {
+                const notifyKey = `${todayKeyDate}-assignment-${item.id}`;
+                if (!assignmentNotifiedToday[notifyKey]) {
+                    assignmentNotifiedToday[notifyKey] = true;
+                    saveAssignmentNotified();
+
+                    const course = courses.find(c => c.id === item.courseId);
+                    const courseName = course ? course.name : item.courseName;
+                    const days = calcDaysRemaining(item.dueDate);
+                    const phrase = formatRemainingPhrase(days);
+                    const message = `【${courseName}】${item.title}：${phrase}`;
+
+                    appendNotificationLog('assignment', `課題通知：${item.title}`, message);
+
+                    if ('Notification' in window && Notification.permission === 'granted') {
+                        try {
+                            const notification = new Notification('課題の残り日数お知らせ', {
+                                body: message
+                            });
+                            notification.onclick = () => {
+                                openAttendanceSiteFromNotification();
+                            };
+                        } catch (e) {}
+                    }
+
+                    if (!pendingAssignmentNoticeQueue.includes(message)) {
+                        pendingAssignmentNoticeQueue.push(message);
+                        triggeredAny = true;
+                    }
+                }
+            });
+
+            if (triggeredAny) {
+                renderAssignmentNoticeArea();
+            }
+        }
+
+        function updateNotificationStatusUI() {
+            const statusEl = document.getElementById('notification-status');
+            const btnEl = document.getElementById('request-notify-btn');
+
+            if (!('Notification' in window)) {
+                statusEl.textContent = 'このブラウザはデスクトップ通知に対応していません（画面上の確認枠と記録は利用可能です）。';
+                btnEl.style.display = 'none';
+                return;
+            }
+
+            if (Notification.permission === 'granted') {
+                statusEl.textContent = 'デスクトップ通知：許可済み';
+                btnEl.style.display = 'none';
+            } else if (Notification.permission === 'denied') {
+                statusEl.textContent = 'デスクトップ通知：ブロック中（画面上の確認枠と記録は利用可能です）';
+                btnEl.style.display = 'inline';
+            } else {
+                statusEl.textContent = 'デスクトップ通知：未許可（「通知を許可する」を押すと通知が届きます）';
+                btnEl.style.display = 'inline';
+            }
+        }
+
+        function requestNotificationPermission() {
+            if (!('Notification' in window)) {
+                window.alert('このブラウザはデスクトップ通知に対応していません。');
+                return;
+            }
+
+            Notification.requestPermission().then(() => {
+                updateNotificationStatusUI();
+                if (Notification.permission === 'granted') {
+                    try {
+                        new Notification('大学出席管理システム', {
+                            body: 'デスクトップ通知が有効になりました！'
+                        });
+                    } catch (e) {}
+                }
+                checkClassTime();
+                checkDailyAssignmentNotifications();
+            });
+        }
+
+        function renderAttendanceConfirmArea() {
+            const confirmArea = document.getElementById('attendance-confirm-area');
+            const msgEl = document.getElementById('attendance-confirm-message');
+            const btnsEl = document.getElementById('attendance-confirm-buttons');
+
+            while (pendingAttendanceQueue.length > 0) {
+                const nextId = pendingAttendanceQueue[0];
+                const course = courses.find(c => c.id === nextId);
+                if (!course) {
+                    pendingAttendanceQueue.shift();
+                    continue;
+                }
+
+                confirmArea.style.display = 'block';
+                document.title = `【参加確認】${course.name}`;
+                msgEl.textContent = `【${course.name}（${course.time}）】この授業に参加しますか？（確認するまで毎分・最大${MAX_REMINDER_COUNT}回通知されます）`;
+                btnsEl.innerHTML = `
+                    <button type="button" id="attend-yes-btn" style="padding: 6px 14px; font-weight: bold;">はい（出席 +1）</button>
+                    <button type="button" id="attend-no-btn" style="padding: 6px 14px; margin-left: 8px;">いいえ（欠席 +1）</button>
+                `;
+                document.getElementById('attend-yes-btn').onclick = () => resolveAttendance(true);
+                document.getElementById('attend-no-btn').onclick = () => resolveAttendance(false);
+                return;
+            }
+
+            confirmArea.style.display = 'none';
+            if (pendingAssignmentNoticeQueue.length === 0) {
+                document.title = '大学出席管理システム';
+            }
+        }
+
+        function renderAssignmentNoticeArea() {
+            const noticeArea = document.getElementById('assignment-notice-area');
+            const msgEl = document.getElementById('assignment-notice-message');
+            const btnsEl = document.getElementById('assignment-notice-buttons');
+
+            if (pendingAssignmentNoticeQueue.length > 0) {
+                const noticeText = pendingAssignmentNoticeQueue[0];
+                noticeArea.style.display = 'block';
+                msgEl.textContent = noticeText;
+                btnsEl.innerHTML = `
+                    <button type="button" id="assignment-ack-btn" style="padding: 6px 14px; font-weight: bold;">確認しました</button>
+                `;
+                document.getElementById('assignment-ack-btn').onclick = () => {
+                    pendingAssignmentNoticeQueue.shift();
+                    renderAssignmentNoticeArea();
+                };
+                return;
+            }
+
+            noticeArea.style.display = 'none';
+        }
+
+        function resolveAttendance(isAttending) {
+            if (pendingAttendanceQueue.length === 0) return;
+
+            const courseId = pendingAttendanceQueue.shift();
+            delete reminderState[courseId];
+
+            const course = courses.find(c => c.id === courseId);
+            if (course) {
+                if (isAttending) {
+                    course.attended += 1;
+                    appendNotificationLog('response', `出席回答：${course.name}`, `「はい（出席 +1）」を選択しました（累計: 出席${course.attended}/15, 欠席${course.absent}/4）`);
+                } else {
+                    course.absent += 1;
+                    appendNotificationLog('response', `欠席回答：${course.name}`, `「いいえ（欠席 +1）」を選択しました（累計: 出席${course.attended}/15, 欠席${course.absent}/4）`);
+                }
+                saveCourses();
+
+                if (selectedCourseId === course.id) {
+                    showCourseStatus(course.id);
+                }
+            }
+
+            renderAttendanceConfirmArea();
+        }
+
+        function triggerClassNotification(course, isReminder = false) {
+            const current = reminderState[course.id] || { lastSentAt: 0, count: 0 };
+            const nextCount = current.count + 1;
+            reminderState[course.id] = {
+                lastSentAt: Date.now(),
+                count: nextCount
+            };
+
+            const logTitle = isReminder
+                ? `再通知 (${nextCount}/${MAX_REMINDER_COUNT})：${course.name}`
+                : `授業開始通知：${course.name}`;
+            appendNotificationLog('class', logTitle, `${course.day}曜 ${course.period || ''}（${course.time}）の「参加しますか？」通知を送信しました`);
+
+            if ('Notification' in window && Notification.permission === 'granted') {
+                try {
+                    const titleText = isReminder
+                        ? `【未確認・再通知 ${nextCount}/${MAX_REMINDER_COUNT}】${course.name}`
+                        : `【${course.name}】この授業に参加しますか？`;
+                    const notification = new Notification(titleText, {
+                        body: 'クリックして出席管理サイトを開き、参加状況を確認してください。',
+                        tag: `attendance-course-${course.id}`,
+                        renotify: true
+                    });
+                    notification.onclick = () => {
+                        openAttendanceSiteFromNotification();
+                    };
+                } catch (e) {}
+            }
+
+            renderAttendanceConfirmArea();
+        }
+
+        function resendUnconfirmedAttendanceNotifications() {
+            if (pendingAttendanceQueue.length === 0) return;
+
+            const nowMs = Date.now();
+            pendingAttendanceQueue.forEach(courseId => {
+                const state = reminderState[courseId] || { lastSentAt: 0, count: 0 };
+                if (state.count < MAX_REMINDER_COUNT && (nowMs - state.lastSentAt >= 60000)) {
+                    const course = courses.find(c => c.id === courseId);
+                    if (course) {
+                        triggerClassNotification(course, true);
+                    }
+                }
+            });
+        }
+
+        function loadPeriodTimes() {
+            const saved = localStorage.getItem(STORAGE_KEY_PERIOD_TIMES);
+            if (!saved) return { ...DEFAULT_PERIOD_TIMES };
+            try {
+                return { ...DEFAULT_PERIOD_TIMES, ...JSON.parse(saved) };
+            } catch (e) {
+                return { ...DEFAULT_PERIOD_TIMES };
+            }
+        }
+
+        function savePeriodTimes() {
+            localStorage.setItem(STORAGE_KEY_PERIOD_TIMES, JSON.stringify(periodTimes));
+        }
+
+        function renderPeriodTimesInputs() {
+            periods.forEach(period => {
+                const input = document.getElementById(`period-time-${period}`);
+                if (input) {
+                    input.value = periodTimes[period] || DEFAULT_PERIOD_TIMES[period];
+                }
+            });
+        }
+
+        function syncStartTimeWithPeriod() {
+            const selectedPeriod = document.getElementById('period').value;
+            const startTimeInput = document.getElementById('start-time');
+            if (periodTimes[selectedPeriod]) {
+                startTimeInput.value = periodTimes[selectedPeriod];
+            }
+        }
+
+        document.getElementById('period-times-form').addEventListener('submit', function(e) {
+            e.preventDefault();
+
+            periods.forEach(period => {
+                const val = document.getElementById(`period-time-${period}`).value;
+                if (val) {
+                    periodTimes[period] = val;
+                }
+            });
+
+            savePeriodTimes();
+            syncStartTimeWithPeriod();
+            renderTimetable();
+            window.alert('各時限の開始時間を保存しました。');
+        });
+
+        function resetPeriodTimesToDefault() {
+            periodTimes = { ...DEFAULT_PERIOD_TIMES };
+            savePeriodTimes();
+            renderPeriodTimesInputs();
+            syncStartTimeWithPeriod();
+            renderTimetable();
+            window.alert('各時限の開始時間を初期値に戻しました。');
+        }
+
+        function loadCourses() {
+            const saved = localStorage.getItem(STORAGE_KEY_COURSES);
+            if (!saved) return [];
+            try {
+                return JSON.parse(saved);
+            } catch (e) {
+                return [];
+            }
+        }
+
+        function saveCourses() {
+            localStorage.setItem(STORAGE_KEY_COURSES, JSON.stringify(courses));
+        }
+
+        function loadNotified() {
+            const saved = localStorage.getItem(STORAGE_KEY_NOTIFIED);
+            if (!saved) return {};
+            try {
+                return JSON.parse(saved);
+            } catch (e) {
+                return {};
+            }
+        }
+
+        function saveNotified() {
+            localStorage.setItem(STORAGE_KEY_NOTIFIED, JSON.stringify(notifiedToday));
+        }
+
+        function prepareSlotForCourse(day, period) {
+            selectedCourseId = null;
+            activeSlot = { day, period };
+
+            document.getElementById('edit-id').value = '';
+            document.getElementById('day').value = day;
+            document.getElementById('period').value = period;
+            document.getElementById('start-time').value = periodTimes[period] || DEFAULT_PERIOD_TIMES[period];
+            document.getElementById('course-name').value = '';
+
+            document.getElementById('form-title').textContent = `登録・編集（${day}曜 ${period}）`;
+            document.getElementById('submit-btn').textContent = '登録';
+            document.getElementById('cancel-edit-btn').style.display = 'none';
+            document.getElementById('status-area').innerHTML = '<p>確認したい授業を上の時間割表からクリックしてください。</p>';
+
+            renderTimetable();
+            document.getElementById('course-name').focus();
+        }
+
+        function applyBlueGlow(el, isActive) {
+            if (isActive) {
+                el.style.backgroundColor = '#dbeafe';
+                el.style.boxShadow = 'inset 0 0 12px #3b82f6';
+            } else {
+                el.style.backgroundColor = '#ffffff';
+                el.style.boxShadow = 'none';
+            }
+        }
+
+        document.getElementById('course-form').addEventListener('submit', function(e) {
+            e.preventDefault();
+
+            const editId = document.getElementById('edit-id').value;
+            const day = document.getElementById('day').value;
+            const period = document.getElementById('period').value;
+            const time = document.getElementById('start-time').value;
+            const name = document.getElementById('course-name').value;
+
+            if (editId) {
+                const targetCourse = courses.find(c => c.id === Number(editId));
+                if (targetCourse) {
+                    targetCourse.day = day;
+                    targetCourse.period = period;
+                    targetCourse.time = time;
+                    targetCourse.name = name;
+                    selectedCourseId = targetCourse.id;
+                    activeSlot = null;
+
+                    const dateStr = new Date().toDateString();
+                    delete notifiedToday[`${dateStr}-${targetCourse.id}`];
+                    delete reminderState[targetCourse.id];
+                    pendingAttendanceQueue = pendingAttendanceQueue.filter(id => id !== targetCourse.id);
+                    saveNotified();
+                }
+                cancelEdit();
+            } else {
+                const newCourse = {
+                    id: Date.now(),
+                    day: day,
+                    period: period,
+                    time: time,
+                    name: name,
+                    attended: 0,
+                    absent: 0
+                };
+                courses.push(newCourse);
+                selectedCourseId = newCourse.id;
+                activeSlot = null;
+                resetForm();
+            }
+
+            saveCourses();
+            renderTimetable();
+            renderStartupAssignmentBanner();
+            renderAttendanceConfirmArea();
+            checkClassTime();
+
+            if (selectedCourseId) {
+                showCourseStatus(selectedCourseId);
+            }
+        });
+
+        function renderTimetable() {
+            const tbody = document.getElementById('timetable-body');
+            tbody.innerHTML = '';
+
+            periods.forEach(period => {
+                const tr = document.createElement('tr');
+
+                const periodCell = document.createElement('td');
+                const currentPeriodTime = periodTimes[period] || DEFAULT_PERIOD_TIMES[period];
+                periodCell.innerHTML = `<strong>${period}</strong><br><small>(${currentPeriodTime}〜)</small>`;
+                periodCell.align = 'center';
+                tr.appendChild(periodCell);
+
+                tableDays.forEach(day => {
+                    const td = document.createElement('td');
+                    td.style.minWidth = '110px';
+                    td.style.height = '75px';
+                    td.style.verticalAlign = 'middle';
+                    td.style.textAlign = 'center';
+                    td.style.cursor = 'pointer';
+                    td.style.transition = 'background-color 0.15s, box-shadow 0.15s';
+
+                    const matchedCourses = courses.filter(c => c.day === day && c.period === period);
+                    const hasSelectedCourse = selectedCourseId !== null && matchedCourses.some(c => c.id === selectedCourseId);
+                    const isSelectedEmptySlot = selectedCourseId === null &&
+                        activeSlot !== null &&
+                        activeSlot.day === day &&
+                        activeSlot.period === period &&
+                        matchedCourses.length === 0;
+
+                    const isSlotActive = hasSelectedCourse || isSelectedEmptySlot;
+                    applyBlueGlow(td, isSlotActive);
+
+                    td.onmouseover = () => {
+                        applyBlueGlow(td, true);
+                    };
+                    td.onmouseout = () => {
+                        applyBlueGlow(td, isSlotActive);
+                    };
+
+                    td.onclick = () => prepareSlotForCourse(day, period);
+
+                    matchedCourses.forEach(course => {
+                        const isSelected = course.id === selectedCourseId;
+                        const item = document.createElement('div');
+                        item.textContent = course.name;
+                        item.style.padding = '6px 4px';
+                        item.style.marginBottom = '4px';
+                        item.style.cursor = 'pointer';
+                        item.style.fontWeight = isSelected ? 'bold' : 'normal';
+                        item.style.color = isSelected ? '#1d4ed8' : '#000000';
+                        item.style.transition = 'background-color 0.15s, box-shadow 0.15s';
+
+                        if (isSelected) {
+                            item.style.backgroundColor = '#bfdbfe';
+                            item.style.boxShadow = '0 0 8px #3b82f6';
+                        }
+
+                        item.onmouseover = (e) => {
+                            e.stopPropagation();
+                            applyBlueGlow(td, true);
+                            item.style.backgroundColor = '#bfdbfe';
+                            item.style.boxShadow = '0 0 8px #3b82f6';
+                        };
+                        item.onmouseout = (e) => {
+                            e.stopPropagation();
+                            applyBlueGlow(td, isSlotActive);
+                            if (isSelected) {
+                                item.style.backgroundColor = '#bfdbfe';
+                                item.style.boxShadow = '0 0 8px #3b82f6';
+                            } else {
+                                item.style.backgroundColor = 'transparent';
+                                item.style.boxShadow = 'none';
+                            }
+                        };
+
+                        item.onclick = (e) => {
+                            e.stopPropagation();
+                            showCourseStatus(course.id);
+                        };
+
+                        td.appendChild(item);
+                    });
+
+                    tr.appendChild(td);
+                });
+
+                tbody.appendChild(tr);
+            });
+        }
+
+        function startEdit(courseId) {
+            const course = courses.find(c => c.id === courseId);
+            if (!course) return;
+
+            selectedCourseId = course.id;
+            activeSlot = null;
+            document.getElementById('edit-id').value = course.id;
+            document.getElementById('day').value = course.day;
+            document.getElementById('period').value = course.period || '1限';
+            document.getElementById('start-time').value = course.time;
+            document.getElementById('course-name').value = course.name;
+
+            document.getElementById('form-title').textContent = `「${course.name}」の編集`;
+            document.getElementById('submit-btn').textContent = '変更を保存';
+            document.getElementById('cancel-edit-btn').style.display = 'inline';
+            document.getElementById('course-name').focus();
+
+            renderTimetable();
+            showCourseStatus(course.id);
+        }
+
+        function cancelEdit() {
+            resetForm();
+            document.getElementById('form-title').textContent = '時間割の登録・編集';
+            document.getElementById('submit-btn').textContent = '登録';
+            document.getElementById('cancel-edit-btn').style.display = 'none';
+        }
+
+        function resetForm() {
+            document.getElementById('edit-id').value = '';
+            document.getElementById('course-name').value = '';
+            document.getElementById('day').value = '月';
+            document.getElementById('period').value = '1限';
+            syncStartTimeWithPeriod();
+        }
+
+        function deleteCourse(courseId) {
+            const course = courses.find(c => c.id === courseId);
+            if (!course) return;
+
+            const isConfirmed = window.confirm(`「${course.name}」を削除しますか？\n（出席・欠席の記録も削除されます）`);
+            if (isConfirmed) {
+                courses = courses.filter(c => c.id !== courseId);
+                pendingAttendanceQueue = pendingAttendanceQueue.filter(id => id !== courseId);
+                delete reminderState[courseId];
+                saveCourses();
+
+                if (selectedCourseId === courseId) {
+                    selectedCourseId = null;
+                    document.getElementById('status-area').innerHTML = '<p>確認したい授業を上の時間割表からクリックしてください。</p>';
+                }
+
+                if (document.getElementById('edit-id').value === String(courseId)) {
+                    cancelEdit();
+                }
+
+                renderTimetable();
+                renderAttendanceConfirmArea();
+            }
+        }
+
+        function adjustCount(courseId, type, delta) {
+            const course = courses.find(c => c.id === courseId);
+            if (!course) return;
+
+            if (type === 'attended') {
+                course.attended = Math.max(0, course.attended + delta);
+            } else if (type === 'absent') {
+                course.absent = Math.max(0, course.absent + delta);
+            }
+
+            saveCourses();
+            showCourseStatus(courseId);
+        }
+
+        function setAttendedCount(courseId) {
+            const course = courses.find(c => c.id === courseId);
+            if (!course) return;
+
+            const input = document.getElementById('direct-attended-input');
+            if (!input) return;
+
+            const rawValue = input.value.trim();
+            const parsed = Number(rawValue);
+
+            if (rawValue === '' || !Number.isInteger(parsed) || parsed < 0) {
+                window.alert('出席回数は0以上の整数で入力してください。');
+                input.value = course.attended;
+                return;
+            }
+
+            course.attended = parsed;
+            saveCourses();
+            showCourseStatus(courseId);
+        }
+
+        function resetCounts(courseId) {
+            const course = courses.find(c => c.id === courseId);
+            if (!course) return;
+
+            const isConfirmed = window.confirm(`「${course.name}」の出席・欠席数を0にリセットしますか？`);
+            if (isConfirmed) {
+                course.attended = 0;
+                course.absent = 0;
+                saveCourses();
+                showCourseStatus(courseId);
+            }
+        }
+
+        function showCourseStatus(courseId) {
+            const course = courses.find(c => c.id === courseId);
+            if (!course) {
+                document.getElementById('status-area').innerHTML = '<p>確認したい授業を上の時間割表からクリックしてください。</p>';
+                return;
+            }
+
+            selectedCourseId = courseId;
+            activeSlot = null;
+            renderTimetable();
+
+            let warningText = '';
+            if (course.absent < 4) {
+                warningText = '欠席日数を越していません！';
+            } else {
+                warningText = '単位はもうもらえません！！！';
+            }
+
+            const periodLabel = course.period ? `${course.period} / ` : '';
+
+            document.getElementById('status-area').innerHTML = `
+                <h3>${course.name}（${course.day}曜 ${periodLabel}${course.time}）</h3>
+                <p>出席${course.attended}/15 欠席${course.absent}/4</p>
+                <p><strong>${warningText}</strong></p>
+                <div style="margin-bottom: 12px;">
+                    <button type="button" onclick="adjustCount(${course.id}, 'attended', 1)">出席 +1</button>
+                    <button type="button" onclick="adjustCount(${course.id}, 'attended', -1)" style="margin-left: 4px;">出席 -1</button>
+                    <button type="button" onclick="adjustCount(${course.id}, 'absent', 1)" style="margin-left: 12px;">欠席 +1</button>
+                    <button type="button" onclick="adjustCount(${course.id}, 'absent', -1)" style="margin-left: 4px;">欠席 -1</button>
+                    <button type="button" onclick="resetCounts(${course.id})" style="margin-left: 12px;">出席・欠席をリセット</button>
+                </div>
+                <div style="margin-bottom: 12px;">
+                    <label>出席回数を直接設定:
+                        <input type="number" id="direct-attended-input" min="0" step="1" value="${course.attended}" style="width: 70px;">
+                    </label>
+                    <button type="button" onclick="setAttendedCount(${course.id})" style="margin-left: 6px;">出席数を反映</button>
+                </div>
+                <div>
+                    <button type="button" onclick="startEdit(${course.id})">この授業を編集</button>
+                    <button type="button" onclick="deleteCourse(${course.id})" style="margin-left: 8px;">この授業を削除</button>
+                </div>
+            `;
+        }
+
+        function checkClassTime() {
+            const now = new Date();
+            const currentDay = daysOfWeek[now.getDay()];
+            const currentHours = String(now.getHours()).padStart(2, '0');
+            const currentMinutes = String(now.getMinutes()).padStart(2, '0');
+            const currentTime = `${currentHours}:${currentMinutes}`;
+            const dateStr = now.toDateString();
+
+            courses.forEach(course => {
+                if (course.day === currentDay && course.time === currentTime) {
+                    const notifyKey = `${dateStr}-${course.id}`;
+
+                    if (!notifiedToday[notifyKey]) {
+                        notifiedToday[notifyKey] = true;
+                        saveNotified();
+
+                        if (!pendingAttendanceQueue.includes(course.id)) {
+                            pendingAttendanceQueue.push(course.id);
+                        }
+                        triggerClassNotification(course, false);
+                    }
+                }
+            });
+
+            resendUnconfirmedAttendanceNotifications();
+        }
+
+        window.addEventListener('focus', () => {
+            renderStartupAssignmentBanner();
+            renderAttendanceConfirmArea();
+        });
+
+        updateNotificationStatusUI();
+        renderPeriodTimesInputs();
+        syncStartTimeWithPeriod();
+        renderTimetable();
+        renderStartupAssignmentBanner();
+        renderAttendanceConfirmArea();
+        renderAssignmentNoticeArea();
+        checkClassTime();
+        checkDailyAssignmentNotifications();
+        setInterval(checkClassTime, 2000);
+        setInterval(checkDailyAssignmentNotifications, 60000);
+    </script>
+</body>
+</html>

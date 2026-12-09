@@ -1,0 +1,354 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <title>課題メモの登録・編集</title>
+</head>
+<body style="font-family: sans-serif; margin: 20px;">
+
+    <h1>課題メモの登録・編集</h1>
+
+    <div style="margin-bottom: 20px;">
+        <a href="attendance.html" style="display: inline-block; padding: 8px 14px; border: 1px solid #374151; background-color: #f9fafb; color: #111827; text-decoration: none; font-weight: bold;">
+            ← 出席管理ページに戻る
+        </a>
+    </div>
+
+    <!-- 左右2カラム：左＝登録・編集、右＝メモ一覧 -->
+    <div style="display: flex; gap: 32px; align-items: flex-start;">
+
+        <!-- 左カラム：登録・編集フォーム -->
+        <div style="flex: 1; max-width: 440px;">
+            <h2 id="memo-form-title">新規課題メモの登録</h2>
+            <form id="assignment-form" style="padding: 14px; border: 1px solid #cbd5e1; background-color: #f8fafc;">
+                <input type="hidden" id="edit-assignment-id" value="">
+
+                <label>対象授業:
+                    <select id="assignment-course-select" required></select>
+                </label>
+                <br><br>
+                <label>課題名:
+                    <input type="text" id="assignment-title" placeholder="例: 第3回レポート" required>
+                </label>
+                <br><br>
+                <label>提出期限:
+                    <input type="date" id="assignment-due-date" required>
+                </label>
+                <br><br>
+                <label>メモ内容（1行ごとにToDoとして表示・全完了で自動削除）:<br>
+                    <textarea id="assignment-memo" rows="5" cols="42" placeholder="例:&#10;教科書p.40を読む&#10;参考文献を3つ調べる&#10;提出前に誤字チェック"></textarea>
+                </label>
+                <br><br>
+                <button type="submit" id="memo-submit-btn">課題を保存</button>
+                <button type="button" id="memo-cancel-btn" style="display:none; margin-left: 8px;" onclick="cancelMemoEdit()">編集をキャンセル</button>
+            </form>
+        </div>
+
+        <!-- 右カラム：登録済みの課題メモ一覧 -->
+        <div style="flex: 1.5; min-width: 0;">
+            <h2>登録済みの課題メモ一覧</h2>
+            <div id="assignments-list"></div>
+        </div>
+
+    </div>
+
+    <script>
+        const STORAGE_KEY_COURSES = 'university_attendance_courses_v1';
+        const STORAGE_KEY_ASSIGNMENTS = 'university_attendance_assignments_v1';
+        const STORAGE_KEY_ASSIGNMENT_NOTIFIED = 'university_attendance_assignment_notified_v1';
+
+        let courses = loadCourses();
+        let assignments = loadAssignments();
+        let assignmentNotifiedToday = loadAssignmentNotified();
+
+        function getTodayDateString() {
+            const now = new Date();
+            const y = now.getFullYear();
+            const m = String(now.getMonth() + 1).padStart(2, '0');
+            const d = String(now.getDate()).padStart(2, '0');
+            return `${y}-${m}-${d}`;
+        }
+
+        function calcDaysRemaining(dueDateStr) {
+            if (!dueDateStr) return null;
+            const parts = dueDateStr.split('-').map(Number);
+            if (parts.length !== 3) return null;
+            const now = new Date();
+            const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+            const dueStart = new Date(parts[0], parts[1] - 1, parts[2]);
+            const diffMs = dueStart.getTime() - todayStart.getTime();
+            return Math.round(diffMs / (1000 * 60 * 60 * 24));
+        }
+
+        function formatRemainingPhrase(days) {
+            if (days === null) return '';
+            if (days > 0) return `この課題まであと${days}日です`;
+            if (days === 0) return 'この課題は今日が提出期限です';
+            return `この課題の提出期限を${Math.abs(days)}日過ぎています`;
+        }
+
+        function getMemoTodoLines(memoText) {
+            if (!memoText || !memoText.trim()) return [];
+            return memoText
+                .split(/\r?\n/)
+                .map(line => line.trim())
+                .filter(line => line.length > 0);
+        }
+
+        function loadCourses() {
+            const saved = localStorage.getItem(STORAGE_KEY_COURSES);
+            if (!saved) return [];
+            try {
+                return JSON.parse(saved);
+            } catch (e) {
+                return [];
+            }
+        }
+
+        function loadAssignments() {
+            const saved = localStorage.getItem(STORAGE_KEY_ASSIGNMENTS);
+            if (!saved) return [];
+            try {
+                return JSON.parse(saved);
+            } catch (e) {
+                return [];
+            }
+        }
+
+        function saveAssignments() {
+            localStorage.setItem(STORAGE_KEY_ASSIGNMENTS, JSON.stringify(assignments));
+        }
+
+        function loadAssignmentNotified() {
+            const saved = localStorage.getItem(STORAGE_KEY_ASSIGNMENT_NOTIFIED);
+            if (!saved) return {};
+            try {
+                return JSON.parse(saved);
+            } catch (e) {
+                return {};
+            }
+        }
+
+        function saveAssignmentNotified() {
+            localStorage.setItem(STORAGE_KEY_ASSIGNMENT_NOTIFIED, JSON.stringify(assignmentNotifiedToday));
+        }
+
+        function renderCourseSelect() {
+            const selectEl = document.getElementById('assignment-course-select');
+            if (!selectEl) return;
+
+            const currentVal = selectEl.value;
+            selectEl.innerHTML = '';
+
+            if (courses.length === 0) {
+                const opt = document.createElement('option');
+                opt.value = '';
+                opt.textContent = '先に時間割ページから授業を登録してください';
+                selectEl.appendChild(opt);
+                selectEl.disabled = true;
+                return;
+            }
+
+            selectEl.disabled = false;
+            courses.forEach(course => {
+                const opt = document.createElement('option');
+                opt.value = String(course.id);
+                opt.textContent = `${course.name}（${course.day}曜 ${course.period || ''}）`;
+                selectEl.appendChild(opt);
+            });
+
+            if (currentVal && courses.some(c => String(c.id) === currentVal)) {
+                selectEl.value = currentVal;
+            }
+        }
+
+        function startEditAssignment(assignmentId) {
+            const item = assignments.find(a => a.id === assignmentId);
+            if (!item) return;
+
+            document.getElementById('edit-assignment-id').value = String(item.id);
+            if (courses.some(c => c.id === item.courseId)) {
+                document.getElementById('assignment-course-select').value = String(item.courseId);
+            }
+            document.getElementById('assignment-title').value = item.title;
+            document.getElementById('assignment-due-date').value = item.dueDate;
+            document.getElementById('assignment-memo').value = item.memo || '';
+
+            document.getElementById('memo-form-title').textContent = `「${item.title}」のメモ編集`;
+            document.getElementById('memo-submit-btn').textContent = '変更を保存';
+            document.getElementById('memo-cancel-btn').style.display = 'inline';
+            document.getElementById('assignment-title').focus();
+        }
+
+        function cancelMemoEdit() {
+            document.getElementById('edit-assignment-id').value = '';
+            document.getElementById('assignment-title').value = '';
+            document.getElementById('assignment-due-date').value = getTodayDateString();
+            document.getElementById('assignment-memo').value = '';
+            document.getElementById('memo-form-title').textContent = '新規課題メモの登録';
+            document.getElementById('memo-submit-btn').textContent = '課題を保存';
+            document.getElementById('memo-cancel-btn').style.display = 'none';
+        }
+
+        function deleteAssignment(assignmentId) {
+            assignments = assignments.filter(a => a.id !== assignmentId);
+            saveAssignments();
+            if (document.getElementById('edit-assignment-id').value === String(assignmentId)) {
+                cancelMemoEdit();
+            }
+            renderAssignmentsList();
+        }
+
+        function toggleTodoChecked(assignmentId, lineIndex) {
+            const item = assignments.find(a => a.id === assignmentId);
+            if (!item) return;
+
+            const lines = getMemoTodoLines(item.memo);
+            if (!Array.isArray(item.completedTodos)) {
+                item.completedTodos = [];
+            }
+
+            const idx = item.completedTodos.indexOf(lineIndex);
+            if (idx >= 0) {
+                item.completedTodos.splice(idx, 1);
+            } else {
+                item.completedTodos.push(lineIndex);
+            }
+
+            // すべてのToDoにチェックが入ったら課題を自動で完了・削除
+            if (lines.length > 0 && item.completedTodos.length >= lines.length) {
+                deleteAssignment(assignmentId);
+                return;
+            }
+
+            saveAssignments();
+            renderAssignmentsList();
+        }
+
+        document.getElementById('assignment-form').addEventListener('submit', function(e) {
+            e.preventDefault();
+
+            if (courses.length === 0) {
+                window.alert('先に時間割ページに授業を登録してください。');
+                return;
+            }
+
+            const editId = document.getElementById('edit-assignment-id').value;
+            const courseId = Number(document.getElementById('assignment-course-select').value);
+            const title = document.getElementById('assignment-title').value.trim();
+            const dueDate = document.getElementById('assignment-due-date').value;
+            const memo = document.getElementById('assignment-memo').value.trim();
+
+            if (!courseId || !title || !dueDate) return;
+
+            const course = courses.find(c => c.id === courseId);
+            const courseName = course ? course.name : '授業';
+
+            if (editId) {
+                const target = assignments.find(a => a.id === Number(editId));
+                if (target) {
+                    target.courseId = courseId;
+                    target.courseName = courseName;
+                    target.title = title;
+                    target.dueDate = dueDate;
+                    target.memo = memo;
+                    target.completedTodos = [];
+
+                    const todayKeyDate = new Date().toDateString();
+                    delete assignmentNotifiedToday[`${todayKeyDate}-assignment-${target.id}`];
+                    saveAssignmentNotified();
+                }
+                cancelMemoEdit();
+            } else {
+                assignments.push({
+                    id: Date.now(),
+                    courseId: courseId,
+                    courseName: courseName,
+                    title: title,
+                    dueDate: dueDate,
+                    memo: memo,
+                    completedTodos: []
+                });
+                cancelMemoEdit();
+            }
+
+            saveAssignments();
+            renderAssignmentsList();
+        });
+
+        function renderTodoListHtml(item) {
+            const lines = getMemoTodoLines(item.memo);
+            if (lines.length === 0) return '';
+
+            const completedList = Array.isArray(item.completedTodos) ? item.completedTodos : [];
+
+            const todoRows = lines.map((line, index) => {
+                const isChecked = completedList.includes(index);
+                const textDecoration = isChecked ? 'line-through' : 'none';
+                const color = isChecked ? '#6b7280' : '#111827';
+
+                return `
+                    <li style="list-style: none; margin: 10px 0; display: flex; align-items: center; gap: 12px;">
+                        <input
+                            type="checkbox"
+                            ${isChecked ? 'checked' : ''}
+                            onchange="toggleTodoChecked(${item.id}, ${index})"
+                            style="width: 26px; height: 26px; cursor: pointer; flex-shrink: 0;"
+                        >
+                        <span style="font-size: 30px; line-height: 1.3; text-decoration: ${textDecoration}; color: ${color}; word-break: break-word;">
+                            ${line}
+                        </span>
+                    </li>
+                `;
+            }).join('');
+
+            return `
+                <ul style="margin: 12px 0 0 0; padding: 12px; background-color: #f8fafc; border: 1px solid #e2e8f0;">
+                    ${todoRows}
+                </ul>
+            `;
+        }
+
+        function renderAssignmentsList() {
+            const listEl = document.getElementById('assignments-list');
+            if (!listEl) return;
+
+            if (assignments.length === 0) {
+                listEl.innerHTML = '<p>登録されている課題メモはありません。</p>';
+                return;
+            }
+
+            const sorted = [...assignments].sort((a, b) => a.dueDate.localeCompare(b.dueDate));
+
+            listEl.innerHTML = sorted.map(item => {
+                const course = courses.find(c => c.id === item.courseId);
+                const courseName = course ? course.name : item.courseName;
+                const days = calcDaysRemaining(item.dueDate);
+                const phrase = formatRemainingPhrase(days);
+                const badgeText = days > 0 ? `あと${days}日` : (days === 0 ? '今日まで' : `${Math.abs(days)}日超過`);
+                const todoHtml = renderTodoListHtml(item);
+
+                return `
+                    <div style="border: 1px solid #cbd5e1; padding: 12px; margin-bottom: 14px; background-color: #ffffff;">
+                        <div style="font-size: 16px; font-weight: bold; color: #1d4ed8;">
+                            【${courseName}】${item.title} — ${badgeText}
+                        </div>
+                        <div style="font-size: 13px; color: #374151; margin-top: 4px;">
+                            提出期限: ${item.dueDate}（${phrase}）
+                        </div>
+                        ${todoHtml}
+                        <div style="margin-top: 10px;">
+                            <button type="button" onclick="startEditAssignment(${item.id})">編集</button>
+                            <button type="button" onclick="deleteAssignment(${item.id})" style="margin-left: 8px;">完了・削除</button>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        document.getElementById('assignment-due-date').value = getTodayDateString();
+        renderCourseSelect();
+        renderAssignmentsList();
+    </script>
+</body>
+</html>

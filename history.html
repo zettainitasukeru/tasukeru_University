@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <title>通知記録一覧</title>
+</head>
+<body style="font-family: sans-serif; margin: 20px; max-width: 820px;">
+
+    <h1>通知記録一覧</h1>
+
+    <div style="margin-bottom: 18px; display: flex; gap: 10px; flex-wrap: wrap;">
+        <a href="attendance.html" style="display: inline-block; padding: 8px 14px; border: 1px solid #374151; background-color: #f9fafb; color: #111827; text-decoration: none; font-weight: bold;">
+            ← 出席管理ページに戻る
+        </a>
+        <a href="memo.html" style="display: inline-block; padding: 8px 14px; border: 1px solid #2563eb; background-color: #eff6ff; color: #1d4ed8; text-decoration: none; font-weight: bold;">
+            課題メモページへ行く
+        </a>
+    </div>
+
+    <!-- 絞り込み・操作バー -->
+    <div style="margin-bottom: 16px; padding: 10px; border: 1px solid #cbd5e1; background-color: #f8fafc; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
+        <div>
+            <label>表示種別:
+                <select id="log-filter" onchange="renderLogs()">
+                    <option value="all">すべて表示</option>
+                    <option value="class">授業開始・再通知のみ</option>
+                    <option value="response">出席・欠席の回答のみ</option>
+                    <option value="assignment">課題のお知らせのみ</option>
+                </select>
+            </label>
+            <button type="button" onclick="renderLogs()" style="margin-left: 8px;">最新の状態に更新</button>
+        </div>
+        <div>
+            <button type="button" onclick="clearAllLogs()">記録をすべて削除</button>
+        </div>
+    </div>
+
+    <div id="log-count" style="font-size: 13px; color: #4b5563; margin-bottom: 10px;"></div>
+    <div id="logs-container"></div>
+
+    <script>
+        const STORAGE_KEY_NOTIFICATION_LOGS = 'university_attendance_notification_logs_v1';
+
+        function loadLogs() {
+            const saved = localStorage.getItem(STORAGE_KEY_NOTIFICATION_LOGS);
+            if (!saved) return [];
+            try {
+                return JSON.parse(saved);
+            } catch (e) {
+                return [];
+            }
+        }
+
+        function saveLogs(logs) {
+            try {
+                localStorage.setItem(STORAGE_KEY_NOTIFICATION_LOGS, JSON.stringify(logs));
+            } catch (e) {}
+        }
+
+        function deleteSingleLog(logId) {
+            const logs = loadLogs().filter(item => item.id !== logId);
+            saveLogs(logs);
+            renderLogs();
+        }
+
+        function clearAllLogs() {
+            const logs = loadLogs();
+            if (logs.length === 0) return;
+
+            if (window.confirm('通知記録をすべて削除しますか？')) {
+                saveLogs([]);
+                renderLogs();
+            }
+        }
+
+        function getBadgeStyle(category) {
+            if (category === 'class') {
+                return { label: '授業通知', bg: '#dbeafe', color: '#1e40af', border: '#2563eb' };
+            }
+            if (category === 'response') {
+                return { label: '出席回答', bg: '#dcfce7', color: '#166534', border: '#16a34a' };
+            }
+            if (category === 'assignment') {
+                return { label: '課題通知', bg: '#e0f2fe', color: '#075985', border: '#0284c7' };
+            }
+            return { label: '記録', bg: '#f3f4f6', color: '#374151', border: '#9ca3af' };
+        }
+
+        function renderLogs() {
+            const allLogs = loadLogs();
+            const filterVal = document.getElementById('log-filter').value;
+            const filtered = filterVal === 'all'
+                ? allLogs
+                : allLogs.filter(item => item.category === filterVal);
+
+            const countEl = document.getElementById('log-count');
+            const containerEl = document.getElementById('logs-container');
+
+            countEl.textContent = `表示件数: ${filtered.length} 件（全 ${allLogs.length} 件）`;
+
+            if (filtered.length === 0) {
+                containerEl.innerHTML = '<p>該当する通知記録はありません。</p>';
+                return;
+            }
+
+            containerEl.innerHTML = filtered.map(item => {
+                const badge = getBadgeStyle(item.category);
+                return `
+                    <div style="border: 1px solid #cbd5e1; border-left: 5px solid ${badge.border}; padding: 10px 12px; margin-bottom: 10px; background-color: #ffffff;">
+                        <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap;">
+                            <div>
+                                <span style="display: inline-block; padding: 2px 8px; font-size: 12px; font-weight: bold; background-color: ${badge.bg}; color: ${badge.color}; margin-right: 8px;">
+                                    ${badge.label}
+                                </span>
+                                <strong style="font-size: 15px;">${item.title}</strong>
+                            </div>
+                            <div style="font-size: 12px; color: #6b7280;">
+                                ${item.timestamp}
+                                <button type="button" onclick="deleteSingleLog(${item.id})" style="margin-left: 8px; font-size: 11px;">削除</button>
+                            </div>
+                        </div>
+                        <div style="font-size: 14px; color: #1f2937; margin-top: 6px;">
+                            ${item.detail}
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        window.addEventListener('focus', renderLogs);
+        window.addEventListener('storage', renderLogs);
+        renderLogs();
+    </script>
+</body>
+</html>
