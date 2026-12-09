@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>大学出席管理システム</title>
+    <script>
+        (function () {
+            const isMobile = /iPhone|Android.*Mobile|Mobile/i.test(navigator.userAgent) || window.innerWidth <= 768;
+            const targetPage = isMobile ? 'mobile.html' : 'attendance.html';
+            window.location.replace(targetPage);
+        })();
+    </script>
+</head>
+<body style="font-family: sans-serif; margin: 24px; line-height: 1.8;">
+    <p>自動でページを移動しています。切り替わらない場合は以下から開いてください。</p>
+    <ul>
+        <li><a href="attendance.html">PC版（attendance.html）を開く</a></li>
+        <li><a href="mobile.html">スマホ版（mobile.html）を開く</a></li>
+    </ul>
+</body>
+</html>
